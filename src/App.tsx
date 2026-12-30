@@ -2,12 +2,10 @@ import React, { useState, useEffect } from "react";
 import { Tracker, AnalyzedPost, MonitorResult, DashboardStats, AIPredictionReport } from "./types";
 import { api } from "./apiService";
 import { CHANNELS } from "./lib/ui";
-import { CommandStrip } from "./components/CommandStrip";
-import { SideRail, type View } from "./components/SideRail";
+import { Shell, type View } from "./components/Shell";
 import {
   AddTrackerDialog,
   DataSourcesDialog,
-  RailDrawer,
   Toasts,
   type DataSources,
   type Toast,
@@ -16,6 +14,7 @@ import type { ChannelRow } from "./components/ChannelTable";
 import { OverviewView } from "./views/OverviewView";
 import { AnalyzerView } from "./views/AnalyzerView";
 import { ChannelsView } from "./views/ChannelsView";
+import { TrackersView } from "./views/TrackersView";
 
 /** Explicit provenance badge. A fabricated metric must never look like a real one. */
 /**
@@ -48,7 +47,6 @@ export default function App() {
     sources?.database && sources.database.configured && !sources.database.connected
   );
   const databaseUnset = Boolean(sources?.database && !sources.database.configured);
-  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [timeRange] = useState<'7' | '30' | '90'>('7');
   
   // Data State
@@ -508,7 +506,7 @@ export default function App() {
       setTrackers((prev) => [...prev, newTracker]);
       setSelectedTrackerId(newTracker.id);
       setShowAddTrackerModal(false);
-      setView("channels");
+      setView("monitor");
 
       showNotification(`Tracker "${newTracker.query}" added.`);
 
@@ -751,8 +749,6 @@ export default function App() {
     })) ?? [];
 
   const activeChannelCount = channelRows.filter((r) => r.buzzVolume > 0).length;
-  const totalSignals =
-    socialSignals?.totalSignalsDetected ?? (stats?.totalAnalyzed ?? 0);
 
   const toastKind: Toast["kind"] = error ? "fail" : "ok";
   const toastMessage = error ?? successMessage;
@@ -766,137 +762,95 @@ export default function App() {
     setSuccessMessage(null);
   };
 
-  const railProps = {
+  const shellProps = {
     trackers,
     activeTrackerId: selectedTrackerId,
     onSelectTracker: (id: string) => {
       setSelectedTrackerId(id);
-      setView("channels");
-      setIsDrawerOpen(false);
+      setView("monitor");
       fetchMonitorResults(id);
     },
-    onAddTracker: () => {
-      setShowAddTrackerModal(true);
-      setIsDrawerOpen(false);
-    },
-    onDeleteTracker: handleDeleteTracker,
+    onAddTracker: () => setShowAddTrackerModal(true),
+    onOpenSources: () => setShowSources(true),
     connection: webSocketStatus,
     notificationsOn: notificationPermission === "granted",
     onToggleNotifications: requestNotificationPermission,
+    clock: jakartaTime,
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-paper text-ink" id="app-root">
-      <CommandStrip
-        trackers={trackers}
-        totalSignals={totalSignals}
-        signals={channelRows}
-        activeChannels={activeChannelCount}
-        onOpenMenu={() => setIsDrawerOpen(true)}
-      />
-
-      <div className="mx-auto flex w-full max-w-[1180px] flex-1 flex-col lg:flex-row">
-        {/* Rail — desktop only; the drawer carries the same content on small screens. */}
-        <aside className="hidden w-[240px] shrink-0 border-r border-petrol-deep/40 bg-petrol-deep/[0.03] lg:block xl:w-[264px]">
-          <div className="scrollbar-none sticky top-0 max-h-screen overflow-y-auto">
-            <SideRail
-              view={view}
-              onChangeView={setView}
-              {...railProps}
-            />
-          </div>
-        </aside>
-
-        <RailDrawer open={isDrawerOpen} onClose={() => setIsDrawerOpen(false)}>
-          <SideRail
-            view={view}
-            onChangeView={(v) => {
-              setView(v);
-              setIsDrawerOpen(false);
-            }}
-            {...railProps}
-          />
-        </RailDrawer>
-
-        <main className="min-w-0 flex-1 px-5 pb-16 pt-6 sm:px-8 sm:pt-7">
-          {(databaseDown || databaseUnset) && (
-            <div
-              role="status"
-              className="mb-5 flex flex-col gap-1 rounded-[5px] border border-brick/30 bg-amber-soft/60 px-4 py-3 text-[12px]"
-            >
-              <span className="font-medium text-ink">
-                {databaseUnset
-                  ? "Database is not configured"
-                  : sources?.database?.reason === "schema-missing"
-                    ? "Database tables are missing"
-                    : "Database is unreachable"}
-              </span>
-              <span className="text-ink-2">
-                {databaseUnset
-                  ? "Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY, then restart. Nothing can be stored until then."
-                  : sources?.database?.reason === "schema-missing"
-                    ? "Connected to Supabase, but the tables do not exist yet. Run supabase/schema.sql in the SQL editor."
-                    : `Could not reach ${sources?.database?.projectHost}. Reads and writes fail until it responds; nothing shown here is estimated.`}
-              </span>
-            </div>
-          )}
-          {isLoading && !stats ? (
-            <div className="flex flex-col gap-3 py-16" aria-busy="true" aria-live="polite">
-              <p className="text-[13px] text-ink-3">Loading collected data…</p>
-              <div className="h-px w-full bg-hair" />
-              <div className="settle h-8 w-2/3 bg-paper-2" />
-              <div className="settle h-4 w-1/2 bg-paper-2" />
-            </div>
-          ) : view === "overview" ? (
-            <OverviewView
-              stats={stats}
-              channels={channelRows}
-              predictions={predictions}
-              predictionsLive={Boolean(predictions)}
-              forecastError={predictionsError}
-              isLoadingPredictions={isLoadingPredictions}
-              onRefreshPredictions={fetchPredictions}
-              onExport={exportDashboardReport}
-              activeQuery={activeTracker?.query ?? ""}
-              activePlatforms={activeChannelCount}
-              platformCount={channelRows.length || CHANNELS.length}
-              onOpenSources={() => setShowSources(true)}
-            />
-          ) : view === "analyzer" ? (
-            <AnalyzerView
-              posts={analyzedPosts}
-              isAnalyzing={isAnalyzing}
-              onSubmit={({ url, text, platform }) =>
-                handleAnalyzePost(undefined, { url, text, platform })
-              }
-              onExport={exportAnalyzedPostsCSV}
-            />
-          ) : (
-            <ChannelsView
-              tracker={activeTracker}
-              results={monitorResults}
-              isScanning={isMonitoring}
-              onScan={() => triggerLiveMonitoring(selectedTrackerId)}
-              onExport={exportMonitorResultsCSV}
-              onAddTracker={() => setShowAddTrackerModal(true)}
-            />
-          )}
-        </main>
-      </div>
-
-      <footer className="border-t border-hair">
-        <div className="mx-auto flex w-full max-w-[1180px] flex-col gap-1 px-5 py-5 text-[12px] text-ink-3 sm:flex-row sm:items-center sm:justify-between sm:px-8">
-          {/* Build stamp: the fastest way to answer "is my phone running the new
-              version?" without opening dev tools on it. */}
-          <span>
-            S.M.I.P — public conversation monitoring
-            <span className="ml-2 rounded border border-hair px-1.5 py-0.5 text-[10px] tracking-wide text-ink-3 tnum">
-              build {__APP_VERSION__}
-            </span>
+    <Shell view={view} onView={setView} {...shellProps}>
+      {(databaseDown || databaseUnset) && (
+        <div
+          role="status"
+          className="mb-5 flex flex-col gap-1 rounded-md border border-amber/30 bg-amber-soft px-4 py-3 text-[13px]"
+        >
+          <span className="font-medium text-ink">
+            {databaseUnset
+              ? "Database is not configured"
+              : sources?.database?.reason === "schema-missing"
+                ? "Database tables are missing"
+                : "Database is unreachable"}
           </span>
-          <span className="tnum">{jakartaTime || "—"}</span>
+          <span className="text-ink-2">
+            {databaseUnset
+              ? "Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY, then restart. Nothing can be stored until then."
+              : sources?.database?.reason === "schema-missing"
+                ? "Connected to Supabase, but the tables do not exist yet. Run supabase/schema.sql in the SQL editor."
+                : `Could not reach ${sources?.database?.projectHost}. Reads and writes fail until it responds; nothing shown here is estimated.`}
+          </span>
         </div>
-      </footer>
+      )}
+      {isLoading && !stats ? (
+        <div className="flex flex-col gap-3 py-16" aria-busy="true" aria-live="polite">
+          <p className="text-[13px] text-ink-3">Loading collected data…</p>
+          <div className="settle h-8 w-2/3 rounded bg-paper-2" />
+          <div className="settle h-4 w-1/2 rounded bg-paper-2" />
+        </div>
+      ) : view === "overview" ? (
+        <OverviewView
+          stats={stats}
+          channels={channelRows}
+          predictions={predictions}
+          predictionsLive={Boolean(predictions)}
+          forecastError={predictionsError}
+          isLoadingPredictions={isLoadingPredictions}
+          onRefreshPredictions={fetchPredictions}
+          onExport={exportDashboardReport}
+          activeQuery={activeTracker?.query ?? ""}
+          activePlatforms={activeChannelCount}
+          platformCount={channelRows.length || CHANNELS.length}
+          onOpenSources={() => setShowSources(true)}
+        />
+      ) : view === "monitor" ? (
+        <ChannelsView
+          tracker={activeTracker}
+          results={monitorResults}
+          isScanning={isMonitoring}
+          onScan={() => triggerLiveMonitoring(selectedTrackerId)}
+          onExport={exportMonitorResultsCSV}
+          onAddTracker={() => setShowAddTrackerModal(true)}
+        />
+      ) : view === "analyzer" ? (
+        <AnalyzerView
+          posts={analyzedPosts}
+          isAnalyzing={isAnalyzing}
+          onSubmit={({ url, text, platform }) => handleAnalyzePost(undefined, { url, text, platform })}
+          onExport={exportAnalyzedPostsCSV}
+        />
+      ) : (
+        <TrackersView
+          trackers={trackers}
+          activeTrackerId={selectedTrackerId}
+          onSelect={(id) => {
+            setSelectedTrackerId(id);
+            fetchMonitorResults(id);
+            setView("monitor");
+          }}
+          onDelete={handleDeleteTracker}
+          onAddTracker={() => setShowAddTrackerModal(true)}
+        />
+      )}
 
       <AddTrackerDialog
         open={showAddTrackerModal}
@@ -916,6 +870,6 @@ export default function App() {
       />
 
       <Toasts toasts={toasts} onDismiss={dismissToast} />
-    </div>
+    </Shell>
   );
 }

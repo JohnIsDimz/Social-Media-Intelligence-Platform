@@ -1,59 +1,44 @@
-@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700&family=Instrument+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap');
 @import "tailwindcss";
 
+/*
+ * Minimal theme: a neutral grey canvas, white surfaces, one indigo accent.
+ *
+ * Token names are kept from the previous design on purpose (teal = accent,
+ * petrol = dark chrome, brick/jade = negative/positive) so the components do not
+ * need a class rewrite. Change a value here, not a hundred class names.
+ */
 @theme {
-  /* "Living signal" palette.
-   *
-   * A cool porcelain canvas so figures read cleanly, a deep navy chrome for the
-   * top and left edges so the workspace looks like an instrument rather than a
-   * document, and four saturated accents with distinct jobs: teal is the product
-   * voice, cyan is movement, amber is attention, emerald/rose are sentiment.
-   *
-   * Token names are stable on purpose — bg-petrol still means "the dark chrome"
-   * everywhere — so a palette change is one file, not a hundred class edits.
-   */
-  --color-paper: #f4f7fa;
-  --color-paper-2: #e8eef4;
+  --color-paper: #f7f7f8;
+  --color-paper-2: #efeff2;
   --color-surface: #ffffff;
-  --color-surface-2: #fbfcfe;
+  --color-surface-2: #fafafb;
 
-  --color-ink: #0d1b2a;
-  --color-ink-2: #375066;
-  --color-ink-3: #6b839a;
+  --color-ink: #18181b;
+  --color-ink-2: #52525b;
+  --color-ink-3: #8a8a94;
 
-  --color-petrol: #0b1a33;
-  --color-petrol-deep: #06101f;
-  --color-teal: #0e8f8a;
-  --color-teal-soft: #dff3f1;
-  --color-cyan: #1ba6c4;
-  --color-amber: #e08a1e;
-  --color-amber-soft: #fdf1de;
-  --color-jade: #128a5c;
-  --color-brick: #cf3f47;
-  --color-violet: #5b57d1;
-  --color-hair: #d9e3ec;
+  --color-petrol: #18181b;
+  --color-petrol-deep: #09090b;
+  --color-teal: #4f46e5; /* accent */
+  --color-teal-soft: #eef0ff;
+  --color-cyan: #0ea5e9;
+  --color-amber: #d97706;
+  --color-amber-soft: #fff7e6;
+  --color-jade: #15803d;
+  --color-brick: #dc2626;
+  --color-violet: #7c3aed;
+  --color-hair: #e4e4e8;
 
-  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 
-  --radius-control: 6px;
+  --radius-control: 8px;
 
-  /* Depth: two steps, so a card can sit on the page and a raised card on a card. */
-  --shadow-card: 0 1px 2px rgba(13, 27, 42, 0.05), 0 8px 24px -12px rgba(13, 27, 42, 0.18);
-  --shadow-raised: 0 2px 4px rgba(13, 27, 42, 0.06), 0 18px 40px -20px rgba(13, 27, 42, 0.28);
-  --shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  --shadow-card: 0 1px 2px rgba(24, 24, 27, 0.04);
+  --shadow-raised: 0 4px 16px -8px rgba(24, 24, 27, 0.18);
 }
 
 @layer base {
-  /* Declare the colour scheme.
-   *
-   * Without this, Chrome on Android runs its force-dark filter over the page and
-   * inverts the porcelain canvas to near-black — the app looked like it had a
-   * dark theme it does not ship. `color-scheme: light` tells the browser the page
-   * is authored light, so it stops repainting it, and it also fixes form
-   * controls, the caret and the default scrollbar rail. `dark` is deliberately
-   * absent: there is no dark theme in this codebase to hand over to.
-   */
   html {
     -webkit-text-size-adjust: 100%;
     color-scheme: light only;
@@ -65,30 +50,20 @@
   body {
     background-color: var(--color-paper);
     color: var(--color-ink);
-    /* The canvas gradient is painted by the .canvas utility at the app root; a
-     * flat colour stays here as the fallback for print and for no-support. */
     font-family: var(--font-sans);
     font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
 
-  /* Numbers read as columns everywhere, so metrics line up without a mono face. */
   .tnum {
     font-variant-numeric: tabular-nums;
     font-feature-settings: "tnum" 1;
   }
 
-  h1, h2, h3, h4 {
-    font-family: var(--font-display);
-    letter-spacing: -0.015em;
-  }
-
-  /* Visible keyboard focus, everywhere. */
-  :where(a, button, input, textarea, select, [tabindex]):focus-visible {
+  :focus-visible {
     outline: 2px solid var(--color-teal);
     outline-offset: 2px;
-    border-radius: 3px;
   }
 
   ::selection {
@@ -96,50 +71,12 @@
     color: var(--color-petrol-deep);
   }
 
-  /* Scrollbars.
-   *
-   * `scrollbar-color` alone only tints the thumb on Firefox; Blink and WebKit
-   * ignore it entirely, so every scrollable panel drew the browser's default
-   * light rail — the white bar that showed up on the left edge of the drawer and
-   * inside the tables. The ::-webkit-scrollbar rules below are what actually
-   * paints it, and the track is transparent so no seam appears on a dark surface.
-   */
   * {
     scrollbar-width: thin;
     scrollbar-color: color-mix(in oklab, var(--color-ink-3) 45%, transparent) transparent;
   }
-
-  *::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-    background: transparent;
-  }
-
-  *::-webkit-scrollbar-track {
-    background: transparent;
-    border-radius: 999px;
-  }
-
-  *::-webkit-scrollbar-thumb {
-    background-color: color-mix(in oklab, var(--color-ink-3) 42%, transparent);
-    border-radius: 999px;
-    /* A thin inset border keeps the thumb off the panel edge. */
-    border: 2px solid transparent;
-    background-clip: content-box;
-  }
-
-  *::-webkit-scrollbar-thumb:hover {
-    background-color: color-mix(in oklab, var(--color-teal) 60%, transparent);
-    background-clip: content-box;
-  }
-
-  *::-webkit-scrollbar-corner {
-    background: transparent;
-  }
 }
 
-/* Scrollable, but with no bar: used where a visible track drew a hard line down
- * a panel. Wheel, trackpad, keyboard and touch scrolling all still work. */
 @utility scrollbar-none {
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -150,23 +87,11 @@
   }
 }
 
-/* The page has a faint instrument glow so it does not read as a blank sheet. */
-@utility canvas {
-  background-color: var(--color-paper);
-  background-image:
-    radial-gradient(900px 480px at 12% -8%, rgba(14, 143, 138, 0.10), transparent 62%),
-    radial-gradient(760px 420px at 92% -14%, rgba(91, 87, 209, 0.09), transparent 60%),
-    radial-gradient(680px 380px at 50% 108%, rgba(27, 166, 196, 0.07), transparent 65%);
-  background-attachment: fixed;
-}
-
-/* One card style, so every panel in the product matches. */
 @utility card {
   background-color: var(--color-surface);
   border: 1px solid var(--color-hair);
   border-radius: var(--radius-control);
   box-shadow: var(--shadow-card);
-  transition: box-shadow 180ms ease, transform 180ms ease, border-color 180ms ease;
 }
 
 @utility card-raised {
@@ -174,12 +99,6 @@
   border: 1px solid var(--color-hair);
   border-radius: var(--radius-control);
   box-shadow: var(--shadow-raised);
-}
-
-/* A hairline that fades out, used to separate bands without drawing a hard rule. */
-@utility fade-rule {
-  background-image: linear-gradient(to right, transparent, var(--color-hair), transparent);
-  height: 1px;
 }
 
 @utility hairline {
@@ -193,11 +112,10 @@
   color: var(--color-ink-3);
 }
 
-/* The one orchestrated motion: a single settle on load, plus staggered rows. */
 @keyframes settle {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
@@ -205,99 +123,12 @@
   }
 }
 
-@keyframes ticker {
-  from { transform: translateX(0); }
-  to { transform: translateX(-50%); }
-}
-
 .settle {
-  animation: settle 420ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  animation: settle 260ms ease-out both;
 }
 
-/* ---------------------------------------------------------------------------
- * Radar dial (plan-position indicator)
- *
- * The sweep and the contacts live in SVG so they share the dial's geometry.
- * Widths, rings and ticks are drawn by RadarDial.tsx; this file only owns the
- * motion: one turn a minute while active, one turn every three minutes when
- * idle, and a contact flash that decays over the turn.
- * ------------------------------------------------------------------------- */
-
-/* The sweep is drawn in SVG so it stays aligned with the bearing ticks. It
- * turns once per minute while a scan or live feed is active, and once every
- * three minutes when idle, so an idle dial reads as "waiting", not "busy".
- */
-.radar-sweep-svg {
-  animation-name: radar-turn;
-  animation-timing-function: linear;
-  animation-iteration-count: infinite;
-}
-
-/* A contact holds a flash for the first quarter-turn after the sweep crosses
- * it, then decays, which is what a real scope leaves behind.
- */
-.radar-contact {
-  animation-name: radar-contact-decay;
-  animation-timing-function: linear;
-  animation-iteration-count: infinite;
-}
-
-.radar-idle .radar-sweep-svg,
-.radar-offline .radar-sweep-svg {
-  opacity: 0.4;
-}
-
-.radar-offline .radar-contact {
-  opacity: 0.45;
-}
-
-@keyframes radar-turn {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-
-@keyframes radar-contact-decay {
-  0%   { opacity: 1; }
-  18%  { opacity: 0.85; }
-  55%  { opacity: 0.3; }
-  90%  { opacity: 0.12; }
-  100% { opacity: 0.12; }
-}
-
-/* Reduced motion stops decoration, not status.
- *
- * The blanket rule below used to freeze the radar sweep as well, so on a phone
- * with "remove animations" switched on (very common on Android) the dial looked
- * like a dead circle. The sweep is the one animation that communicates "the app
- * is working"; it is slowed right down instead of stopped, which keeps the
- * meaning without flashing anything at anyone.
- */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.001ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.001ms !important;
-    scroll-behavior: auto !important;
-  }
-
-  .radar-sweep-svg {
-    animation: radar-turn 24s linear infinite !important;
-    opacity: 0.65;
-  }
-  .settle { opacity: 1; transform: none; }
-  /* Contacts stay visible but static: their position is the information. */
-  .radar-contact {
-    animation: none !important;
-    opacity: 0.9;
+  .settle {
+    animation: none;
   }
 }
-
-/* Tailwind v4 scans source files for class names; it does not know about classes
- * that only exist inside a template string. Listing them here is the documented
- * way to keep them from being tree-shaken away.
- *
- * Currently empty: every class in this app is a literal in a className. The
- * comment exists so the next person who builds a class name dynamically puts it
- * here instead of wondering why the style silently never applies.
- */
-@source inline("hidden");

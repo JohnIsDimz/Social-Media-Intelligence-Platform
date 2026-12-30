@@ -1,18 +1,9 @@
-import {
-  cn,
-  fmt,
-  signed,
-  sentimentText,
-  Metric,
-  Button,
-  NoDataTag,
-} from "../lib/ui";
+import { fmt, signed, sentimentText, relativeTime, channelLabel, cn } from "../lib/ui";
 import type { DashboardStats, AIPredictionReport } from "../types";
-import { ChannelTable, type ChannelRow } from "../components/ChannelTable";
+import type { ChannelRow } from "../components/ChannelTable";
 import { TrendForecast } from "../components/TrendForecast";
-import { ShareOfVoice, EmotionBars } from "../components/ShareOfVoice";
-import { Download, Activity } from "lucide-react";
-import { RadarDial } from "../components/RadarDial";
+import { Section, Stat, Bar, Empty, ButtonLike } from "../components/Kit";
+import { Download, Activity, AlertTriangle } from "lucide-react";
 
 interface OverviewViewProps {
   stats: DashboardStats | null;
@@ -39,219 +30,241 @@ export function OverviewView({
   onRefreshPredictions,
   onExport,
   activeQuery,
-  activePlatforms,
-  platformCount,
   onOpenSources,
 }: OverviewViewProps) {
+  const total = stats?.totalAnalyzed ?? 0;
+  const hasData = total > 0;
   const overall = stats?.overallSentiment ?? "neutral";
-  const score = stats?.averageScore ?? 0;
-  const topEmotion = stats?.emotionDistribution?.[0];
-  const hasData = (stats?.totalAnalyzed ?? 0) > 0;
 
-  const radarState: "idle" | "scanning" | "live" | "offline" = isLoadingPredictions
-    ? "scanning"
-    : hasData
-      ? "live"
-      : activePlatforms > 0
-        ? "idle"
-        : "offline";
+  // Shares come from the daily counts, so they match what the trend chart shows.
+  const trend = stats?.sentimentTrend ?? [];
+  const pos = trend.reduce((a, d) => a + d.positive, 0);
+  const neu = trend.reduce((a, d) => a + d.neutral, 0);
+  const neg = trend.reduce((a, d) => a + d.negative, 0);
+  const counted = pos + neu + neg;
+  const posPct = counted ? (pos / counted) * 100 : 0;
+  const negPct = counted ? (neg / counted) * 100 : 0;
 
-  const headline = !hasData
-    ? "Nothing has been collected yet."
-    : overall === "positive"
-      ? "Public conversation is on your side."
-      : overall === "negative"
-        ? "Public conversation is pushing back."
-        : "Public conversation is quiet.";
+  const platforms = stats?.platformDistribution ?? [];
+  const platformTotal = platforms.reduce((a, p) => a + p.value, 0);
+  const emotions = (stats?.emotionDistribution ?? []).slice(0, 6);
+  const emotionTotal = emotions.reduce((a, e) => a + e.value, 0);
+  const maxDay = Math.max(1, ...trend.map((d) => d.positive + d.neutral + d.negative));
 
   return (
-    <div className="flex flex-col">
-      <section className="card settle mb-6 grid gap-6 p-5 sm:p-6 lg:grid-cols-[1fr_auto] lg:items-center lg:gap-10">
-        <div>
-          <p className="text-[13px] text-ink-3">
-            {activeQuery ? (
-              <>
-                reading <span className="text-ink">{activeQuery}</span> across {activePlatforms} of{" "}
-                {platformCount} channels
-              </>
-            ) : (
-              <>no tracker selected</>
-            )}
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-[20px] font-semibold tracking-tight">Overview</h1>
+          <p className="mt-0.5 truncate text-[13px] text-ink-3">
+            {activeQuery ? <>Tracking “{activeQuery}”</> : "Select or create a tracker to begin"}
           </p>
-
-          <h1 className="mt-1.5 max-w-[24ch] font-display text-[30px] leading-[1.12] font-semibold tracking-tight text-ink sm:text-[34px]">
-            {headline}
-          </h1>
-
-          <p className="mt-2 max-w-[64ch] text-[14px] leading-relaxed text-ink-2">
-            {hasData
-              ? `${fmt(stats!.totalAnalyzed)} mentions collected in this window; ${
-                  overall === "positive"
-                    ? "positive tone"
-                    : overall === "negative"
-                      ? "negative tone"
-                      : "neutral tone"
-                } still leads.`
-              : "Run a scan on a tracker, or connect a data source, to fill this view with collected mentions."}
-          </p>
-
-          <div className="mt-4 flex flex-wrap items-center gap-2.5">
-            <Button variant="primary" onClick={onExport}>
-              <Download size={14} aria-hidden="true" />
-              Export report
-            </Button>
-            <Button variant="quiet" onClick={onOpenSources}>
-              <Activity size={14} aria-hidden="true" />
-              Data sources
-            </Button>
-          </div>
         </div>
-
-        <RadarDial
-          className="mx-auto lg:mx-0"
-          size={176}
-          state={radarState}
-          contacts={channels.map((c) => ({
-            platform: c.platform,
-            volume: c.buzzVolume,
-            strength: c.signalStrength,
-          }))}
-          rangeLabel={`outer ring = ${fmt(60)} mentions per channel; inner ring = stronger signal`}
-          label={
-            radarState === "scanning"
-              ? "scanning"
-              : radarState === "live"
-                ? `${fmt(stats?.totalAnalyzed ?? 0)} mentions`
-                : radarState === "idle"
-                  ? "standing by"
-                  : "no source"
-          }
-          detail={
-            radarState === "scanning"
-              ? "model reading"
-              : radarState === "live"
-                ? `${activePlatforms} channel${activePlatforms === 1 ? "" : "s"} reporting`
-                : radarState === "idle"
-                  ? "nothing collected"
-                  : "set AI_API_KEY"
-          }
-        />
-      </section>
-
-      <section aria-label="Key figures">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
-          <div className="card px-4 py-3.5 transition-shadow hover:shadow-[var(--shadow-raised)]">
-            <Metric label="Mentions collected" value={fmt(stats?.totalAnalyzed ?? 0)} hint="in this window" />
-          </div>
-          <div className="card px-4 py-3.5 transition-shadow hover:shadow-[var(--shadow-raised)]">
-            <Metric
-              label="Leading sentiment"
-              value={sentimentText(overall)}
-              tone={overall === "positive" ? "jade" : overall === "negative" ? "brick" : "muted"}
-              hint={<span className="tnum">mean score {signed(score)}</span>}
-            />
-          </div>
-          <div className="card px-4 py-3.5 transition-shadow hover:shadow-[var(--shadow-raised)]">
-            <Metric
-              label="Top emotion"
-              value={topEmotion ? topEmotion.name : "—"}
-              hint={
-                topEmotion && stats && stats.totalAnalyzed > 0
-                  ? `${Math.round((topEmotion.value / stats.totalAnalyzed) * 100)}% of mentions`
-                  : "nothing collected"
-              }
-            />
-          </div>
-          <div className="card px-4 py-3.5 transition-shadow hover:shadow-[var(--shadow-raised)]">
-            <Metric
-              label="Channels with data"
-              value={`${activePlatforms}/${platformCount}`}
-              hint={activePlatforms === 0 ? "connect a source to begin" : "collected mentions only"}
-            />
-          </div>
-        </div>
-      </section>
-
-      <section aria-labelledby="channels-title" className="card mt-6 p-5 sm:p-6">
-        <div className="mb-3 flex items-baseline justify-between gap-3">
-          <h2 id="channels-title" className="font-display text-[19px] font-semibold text-ink">
-            Channels
-          </h2>
-          <span className="text-[12px] text-ink-3">volume, sentiment and velocity</span>
-        </div>
-        <ChannelTable rows={channels} />
-        {activePlatforms < platformCount && (
-          <p className="mt-3 flex items-start gap-2 text-[12px] leading-relaxed text-ink-3">
-            <NoDataTag show />
-            <span>
-              {platformCount - activePlatforms} of {platformCount} channels have no collected
-              mentions yet. They are listed under the table and in Data sources, with the reason
-              for each. Nothing is estimated — empty means empty.
-            </span>
-          </p>
-        )}
-      </section>
-
-      <div className="card mt-6 p-5 sm:p-6">
-        <TrendForecast
-          predictions={predictions}
-          isLive={predictionsLive}
-          loading={isLoadingPredictions}
-          unavailableReason={forecastError}
-          onRefresh={onRefreshPredictions}
-        />
-      </div>
-
-      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <div className="card p-5 sm:p-6">
-          <ShareOfVoice stats={stats} />
-        </div>
-        <div className="card p-5 sm:p-6">
-          <EmotionBars stats={stats} />
+        <div className="flex gap-2">
+          <ButtonLike variant="outline" onClick={onOpenSources}>
+            <Activity size={14} aria-hidden="true" />
+            Sources
+          </ButtonLike>
+          <ButtonLike variant="outline" onClick={onExport} disabled={!hasData}>
+            <Download size={14} aria-hidden="true" />
+            Export
+          </ButtonLike>
         </div>
       </div>
 
-      <section aria-labelledby="alerts-title" className="card mt-6 p-5 sm:p-6">
-        <h2 id="alerts-title" className="mb-3 font-display text-[19px] font-semibold text-ink">
-          Needs attention
-        </h2>
-        {stats?.recentAlerts && stats.recentAlerts.length > 0 ? (
-          <ul className="flex flex-col">
-            {stats.recentAlerts.slice(0, 5).map((a) => (
-              <li
-                key={a.id}
-                className="flex flex-col gap-0.5 border-t border-hair py-3 first:border-t-0 sm:flex-row sm:items-baseline sm:gap-4"
-              >
-                <span
-                  className={cn(
-                    "shrink-0 text-[12px] font-medium",
-                    a.type === "negative_spikes"
-                      ? "text-brick"
-                      : a.type === "new_trend"
-                        ? "text-teal"
-                        : "text-jade"
-                  )}
-                >
-                  {a.type === "negative_spikes"
-                    ? "negative spike"
-                    : a.type === "new_trend"
-                      ? "new trend"
-                      : "brand mention"}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="Mentions" value={fmt(total)} hint={hasData ? `${trend.length} day(s)` : "nothing collected"} />
+        <Stat
+          label="Positive"
+          value={hasData ? `${posPct.toFixed(0)}%` : "—"}
+          tone={hasData ? "jade" : "muted"}
+          hint={hasData ? `${fmt(pos)} mentions` : undefined}
+        />
+        <Stat
+          label="Negative"
+          value={hasData ? `${negPct.toFixed(0)}%` : "—"}
+          tone={hasData ? "brick" : "muted"}
+          hint={hasData ? `${fmt(neg)} mentions` : undefined}
+        />
+        <Stat
+          label="Avg. score"
+          value={hasData ? signed(stats!.averageScore) : "—"}
+          hint={hasData ? `${sentimentText(overall)} overall` : "−1 to +1"}
+          tone={hasData ? (overall === "positive" ? "jade" : overall === "negative" ? "brick" : "ink") : "muted"}
+        />
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-3">
+        <Section title="Sentiment over time" className="lg:col-span-2">
+          {trend.length === 0 ? (
+            <Empty>No dated mentions yet.</Empty>
+          ) : (
+            <>
+              <div className="flex h-44 items-end gap-1.5" role="img" aria-label="Daily mentions by sentiment">
+                {trend.map((d) => {
+                  const sum = d.positive + d.neutral + d.negative;
+                  const h = (sum / maxDay) * 100;
+                  const seg = (n: number) => (sum ? (n / sum) * 100 : 0);
+                  return (
+                    <div key={d.date} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5">
+                      <div
+                        className="flex w-full flex-col-reverse overflow-hidden rounded-t-[4px]"
+                        style={{ height: `${Math.max(h, 2)}%` }}
+                        title={`${d.date}: ${d.positive} positive, ${d.neutral} neutral, ${d.negative} negative`}
+                      >
+                        <div className="bg-jade" style={{ height: `${seg(d.positive)}%` }} />
+                        <div className="bg-hair" style={{ height: `${seg(d.neutral)}%` }} />
+                        <div className="bg-brick" style={{ height: `${seg(d.negative)}%` }} />
+                      </div>
+                      <span className="truncate text-[11px] text-ink-3">{d.date}</span>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="mt-3 flex gap-4 text-[12px] text-ink-3">
+                <Legend color="bg-jade" label="Positive" />
+                <Legend color="bg-hair" label="Neutral" />
+                <Legend color="bg-brick" label="Negative" />
+              </div>
+            </>
+          )}
+        </Section>
+
+        <Section title="Platforms">
+          {platforms.length === 0 ? (
+            <Empty>No platform data yet.</Empty>
+          ) : (
+            <ul className="flex flex-col gap-3">
+              {platforms.map((p) => {
+                const share = platformTotal ? (p.value / platformTotal) * 100 : 0;
+                return (
+                  <li key={p.name}>
+                    <div className="mb-1.5 flex items-baseline justify-between text-[13px]">
+                      <span className="capitalize text-ink">{channelLabel(p.name)}</span>
+                      <span className="tnum text-ink-3">
+                        {fmt(p.value)} · {share.toFixed(0)}%
+                      </span>
+                    </div>
+                    <Bar pct={share} />
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Section>
+
+        <Section title="Emotions">
+          {emotions.length === 0 ? (
+            <Empty>No emotion data yet.</Empty>
+          ) : (
+            <ul className="flex flex-col gap-3">
+              {emotions.map((e) => {
+                const share = emotionTotal ? (e.value / emotionTotal) * 100 : 0;
+                return (
+                  <li key={e.name}>
+                    <div className="mb-1.5 flex items-baseline justify-between text-[13px]">
+                      <span className="capitalize text-ink">{e.name}</span>
+                      <span className="tnum text-ink-3">{share.toFixed(0)}%</span>
+                    </div>
+                    <Bar pct={share} />
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Section>
+
+        <Section title="Top hashtags">
+          {(stats?.topHashtags ?? []).length === 0 ? (
+            <Empty>No hashtags found yet.</Empty>
+          ) : (
+            <div className="flex flex-wrap gap-1.5">
+              {stats!.topHashtags.slice(0, 15).map((h) => (
+                <span key={h.text} className="rounded-full bg-paper-2 px-2.5 py-1 text-[12px] text-ink-2 tnum">
+                  #{h.text.replace(/^#/, "")} <span className="text-ink-3">{fmt(h.value)}</span>
                 </span>
-                <span className="text-[13px] font-medium text-ink">{a.title}</span>
-                <span className="text-[13px] leading-relaxed text-ink-2 sm:flex-1">{a.message}</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <div className="border-t border-hair pt-3">
-            <p className="text-[13px] text-ink-2">Nothing needs attention.</p>
-            <p className="mt-1 text-[12px] text-ink-3">
-              Alerts appear when a channel moves faster than its usual pace.
-            </p>
+              ))}
+            </div>
+          )}
+        </Section>
+
+        <Section title="Channel signals" className="lg:col-span-2">
+          {channels.length === 0 ? (
+            <Empty>No channel has reported yet.</Empty>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-[13px]">
+                <thead>
+                  <tr className="text-[12px] text-ink-3">
+                    <th className="pb-2 font-medium">Channel</th>
+                    <th className="pb-2 text-right font-medium">Mentions</th>
+                    <th className="pb-2 text-right font-medium">Score</th>
+                    <th className="pb-2 text-right font-medium">Trend</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {channels.map((c) => (
+                    <tr key={c.platform} className="border-t border-hair">
+                      <td className="py-2 capitalize text-ink">{channelLabel(c.platform)}</td>
+                      <td className="py-2 text-right tnum text-ink-2">{fmt(c.buzzVolume)}</td>
+                      <td
+                        className={cn(
+                          "py-2 text-right tnum",
+                          c.buzzVolume === 0 ? "text-ink-3" : c.sentimentScore < 0 ? "text-brick" : "text-jade"
+                        )}
+                      >
+                        {c.buzzVolume === 0 ? "—" : signed(c.sentimentScore)}
+                      </td>
+                      <td className="py-2 text-right tnum text-ink-3">
+                        {c.velocity == null ? "—" : `${c.velocity > 0 ? "▲" : c.velocity < 0 ? "▼" : "•"} ${Math.abs(c.velocity).toFixed(0)}%`}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Section>
+
+        <Section title="Recent alerts">
+          {(stats?.recentAlerts ?? []).length === 0 ? (
+            <Empty>No alerts. Alerts appear when real mentions trigger one.</Empty>
+          ) : (
+            <ul className="flex flex-col divide-y divide-hair">
+              {stats!.recentAlerts.slice(0, 6).map((a) => (
+                <li key={a.id} className="flex gap-2.5 py-2.5 first:pt-0 last:pb-0">
+                  <AlertTriangle size={14} aria-hidden="true" className="mt-0.5 shrink-0 text-amber" />
+                  <div className="min-w-0">
+                    <p className="truncate text-[13px] text-ink">{a.title}</p>
+                    <p className="text-[12px] text-ink-3">{relativeTime(a.timestamp)}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
+
+        <div className="lg:col-span-3">
+          <div className="card p-4 sm:p-5">
+            <TrendForecast
+              predictions={predictions}
+              isLive={predictionsLive}
+              loading={isLoadingPredictions}
+              unavailableReason={forecastError}
+              onRefresh={onRefreshPredictions}
+            />
           </div>
-        )}
-      </section>
+        </div>
+      </div>
     </div>
+  );
+}
+
+function Legend({ color, label }: { color: string; label: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <span className={cn("h-2 w-2 rounded-full", color)} aria-hidden="true" />
+      {label}
+    </span>
   );
 }
